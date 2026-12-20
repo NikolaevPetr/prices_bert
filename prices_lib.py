@@ -222,6 +222,39 @@ def occurrence_texts(df, chars_before=1000, chars_after=400):
     return pd.DataFrame(rows)
 
 
+# ---------------------------------------------------------------- границы без LightGBM
+def _with_unit(F):
+    """Добавляет к строкам-вариантам нормализованную единицу вхождения: '₽', 'т', 'тыс.', 'т.р.' ..."""
+    key = pd.MultiIndex.from_arrays([F.chat_id, F.occ_k])
+    core = F[F.typ == 0].set_index(['chat_id', 'occ_k']).text.reindex(key).to_numpy()
+    full = F.groupby(['chat_id', 'occ_k']).text.agg(lambda s: max(s, key=len)).reindex(key).to_numpy()
+    return F.assign(unit=[re.sub(r'\s+', ' ', f[len(c):]).strip().lower() for f, c in zip(full, core)])
+
+
+def boundary_rule(F):
+    """По размеченным вариантам: какой тип границ (0/1/2) чаще правильный —
+    для каждой единицы и, запасной вариант, для пары (категория, есть ли единица)."""
+    pos = _with_unit(F)
+    pos = pos[pos.label == 1]
+    rule = {}
+    for keys, prefix in ((['unit'], 'u'), (['vertical', 'has_unit'], 'vh')):
+        for k, s in pos.groupby(keys).typ.value_counts().items():
+            k, typ = k[:-1], k[-1]
+            rule.setdefault((prefix, *k), []).append(int(typ))  # value_counts уже по убыванию частоты
+    return rule
+
+
+def choose_variants(F, rule):
+    """Один вариант границ на вхождение: chat_id, occ_k, text."""
+    d = _with_unit(F)
+    ranks = []
+    for unit, vert, hu, typ in zip(d.unit, d.vertical, d.has_unit, d.typ):
+        order = rule.get(('u', unit), []) + rule.get(('vh', vert, hu), []) + [0, 1, 2]
+        ranks.append(order.index(typ))
+    return (d.assign(r=ranks).sort_values(['chat_id', 'occ_k', 'r'], kind='mergesort')
+             .drop_duplicates(['chat_id', 'occ_k'])[['chat_id', 'occ_k', 'text']].reset_index(drop=True))
+
+
 def add_occurrence_feature(F, O, scores, name):
     """Переносит оценку вхождения (по ключу chat_id + occ_k) на все его варианты границ.
     Добавляет name и name_gap — отставание от лучшего вхождения в том же диалоге."""

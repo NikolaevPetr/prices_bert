@@ -1,8 +1,4 @@
-"""Общий код решений: загрузка данных, кандидаты, 48 признаков, метрика, LightGBM, answer.csv.
-
-Используется ноутбуками rumodernbert_frozen.ipynb и rumodernbert_finetune.ipynb
-(логика та же, что в lgbm_baseline.ipynb).
-"""
+"""Загрузка данных, кандидаты, 48 признаков, тексты для BERT, метрика, LightGBM, запись answer.csv."""
 import json
 import math
 import re
@@ -286,7 +282,7 @@ def score_report(df, pred, name):
 
 # ---------------------------------------------------------------- LightGBM
 def dialog_folds(F, n_folds=N_FOLDS):
-    """{chat_id: номер фолда} — те же фолды, что GroupKFold по строкам-кандидатам в lgbm_baseline.ipynb."""
+    """{chat_id: номер фолда}: GroupKFold по диалогам."""
     fold_of = {}
     for f, (_, va) in enumerate(GroupKFold(n_splits=n_folds).split(F, groups=F['chat_id'])):
         fold_of.update(dict.fromkeys(F['chat_id'].iloc[va].unique(), f))
